@@ -31,6 +31,14 @@ class ShakeService : Service(), SensorEventListener {
     private var accelerometer: Sensor? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
+    private lateinit var prefs: android.content.SharedPreferences
+    private var cachedSensitivity: Int = 50
+    private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
+        if (key == "SHAKE_SENSITIVITY") {
+            cachedSensitivity = sp.getInt("SHAKE_SENSITIVITY", 50)
+        }
+    }
+
     private var lastShakeTime = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -38,6 +46,10 @@ class ShakeService : Service(), SensorEventListener {
     override fun onCreate() {
         super.onCreate()
         startForegroundNotification()
+
+        prefs = getSharedPreferences("JasicaSettings", Context.MODE_PRIVATE)
+        cachedSensitivity = prefs.getInt("SHAKE_SENSITIVITY", 50)
+        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
 
         val powerManager = getSystemService(POWER_SERVICE) as PowerManager
         wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Jasica::ShakeWakeLock")
@@ -77,7 +89,7 @@ class ShakeService : Service(), SensorEventListener {
                 .build()
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
                 notification,
@@ -101,14 +113,10 @@ class ShakeService : Service(), SensorEventListener {
         val gZ = z / SensorManager.GRAVITY_EARTH
 
         // Calculate g-force (1.0 = resting)
-        val gForce = Math.sqrt((gX * gX + gY * gY + gZ * gZ).toDouble()).toFloat()
+        val gForce = kotlin.math.sqrt(gX * gX + gY * gY + gZ * gZ)
 
-        val prefs = getSharedPreferences("JasicaSettings", Context.MODE_PRIVATE)
         // Sensitivity 0 to 100. 100 = very sensitive (trigger at ~1.3g). 0 = hard shake (trigger at ~2.5g).
-        val sensitivity = prefs.getInt("SHAKE_SENSITIVITY", 50)
-        
-        // Map 0 -> 2.5f, 100 -> 1.3f
-        val threshold = 2.5f - (sensitivity / 100f) * 1.2f
+        val threshold = 2.5f - (cachedSensitivity / 100f) * 1.2f
 
         val now = System.currentTimeMillis()
 
@@ -142,17 +150,10 @@ class ShakeService : Service(), SensorEventListener {
         vibrate()
 
         val deviceIndex = prefs.getInt("SHAKE_DEVICE_INDEX", 1)
-        val devId = "dev$deviceIndex"
+        val devId = deviceConfigForIndex(deviceIndex).id
 
         val isOn = JasicaBluetoothManager.deviceStates[devId] ?: prefs.getBoolean("DEV_$devId", false)
-
-        val defaultPinOn = when(deviceIndex) { 1->"A"; 2->"B"; 3->"C"; 4->"D"; 5->"E"; 6->"F"; else->"A" }
-        val defaultPinOff = when(deviceIndex) { 1->"a"; 2->"b"; 3->"c"; 4->"d"; 5->"e"; 6->"f"; else->"a" }
-
-        val pinOn = prefs.getString("DEV_${devId}_PIN_ON", defaultPinOn) ?: defaultPinOn
-        val pinOff = prefs.getString("DEV_${devId}_PIN_OFF", defaultPinOff) ?: defaultPinOff
-
-        val command = if (isOn) pinOff else pinOn
+        val (_, command) = resolvePinCommand(prefs, deviceIndex, turnOn = !isOn)
         JasicaBluetoothManager.sendRawCommand(command)
 
         JasicaBluetoothManager.deviceStates[devId] = !isOn
@@ -186,6 +187,9 @@ class ShakeService : Service(), SensorEventListener {
     override fun onDestroy() {
         super.onDestroy()
         sensorManager.unregisterListener(this)
+        if (::prefs.isInitialized) {
+            prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        }
         wakeLock?.let {
             if (it.isHeld) it.release()
         }

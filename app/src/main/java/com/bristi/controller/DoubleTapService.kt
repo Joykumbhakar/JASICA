@@ -86,7 +86,7 @@ class DoubleTapService : Service(), SensorEventListener {
                 .build()
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
                 notification,
@@ -101,7 +101,7 @@ class DoubleTapService : Service(), SensorEventListener {
         val x = event.values[0]
         val y = event.values[1]
         val z = event.values[2]
-        val magnitude = Math.sqrt((x * x + y * y + z * z).toDouble()).toFloat()
+        val magnitude = kotlin.math.sqrt(x * x + y * y + z * z)
 
         if (magnitude < THRESHOLD_G) {
             wasBelowThreshold = true
@@ -151,15 +151,7 @@ class DoubleTapService : Service(), SensorEventListener {
 
         val prefs = getSharedPreferences("JasicaSettings", Context.MODE_PRIVATE)
         val deviceIndex = prefs.getInt("DOUBLE_TAP_DEVICE_INDEX", 1)
-        val devId = "dev$deviceIndex"
-
-        val defaultPinOn = when(deviceIndex) { 1->"A"; 2->"B"; 3->"C"; 4->"D"; 5->"E"; 6->"F"; else->"A" }
-        val defaultPinOff = when(deviceIndex) { 1->"a"; 2->"b"; 3->"c"; 4->"d"; 5->"e"; 6->"f"; else->"a" }
-
-        val pinOn = prefs.getString("DEV_${devId}_PIN_ON", defaultPinOn) ?: defaultPinOn
-        val pinOff = prefs.getString("DEV_${devId}_PIN_OFF", defaultPinOff) ?: defaultPinOff
-
-        val command = if (isTurnOn) pinOn else pinOff
+        val (devId, command) = resolvePinCommand(prefs, deviceIndex, isTurnOn)
         JasicaBluetoothManager.sendRawCommand(command)
 
         JasicaBluetoothManager.deviceStates[devId] = isTurnOn

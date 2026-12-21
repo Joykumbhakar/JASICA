@@ -32,6 +32,16 @@ class NotificationHelper(private val context: Context) {
     }
 
     fun showWaterAlarmNotification(fullScreenPendingIntent: PendingIntent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            android.util.Log.w("NotificationHelper", "POST_NOTIFICATIONS not granted; skipping notification")
+            return
+        }
+
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_ai_waves)
             .setContentTitle("Drink Water!")
@@ -41,6 +51,10 @@ class NotificationHelper(private val context: Context) {
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setAutoCancel(true)
 
-        notificationManager.notify(1001, builder.build())
+        try {
+            notificationManager.notify(1001, builder.build())
+        } catch (e: SecurityException) {
+            android.util.Log.w("NotificationHelper", "Failed to post notification: ${e.message}")
+        }
     }
 }

@@ -15,9 +15,9 @@ export default function ReleaseNotes() {
           <h1 className="text-3xl sm:text-4xl font-bold text-zinc-900 tracking-tight mb-4">🤖 JASICA Flash-2.5 — Release Notes</h1>
           
           <div className="flex flex-wrap items-center gap-3 mb-10 text-sm">
-            <span className="bg-zinc-100 text-zinc-800 px-3 py-1 rounded-full font-medium border border-zinc-200">Version 1.2.14.09.2026-beta</span>
-            <span className="bg-blue-50 text-blue-700 px-3 py-1 rounded-full font-medium border border-blue-200/60">versionCode 13</span>
-            <span className="text-zinc-500">Sept 14, 2026 &bull; Channel: Beta</span>
+            <span className="bg-zinc-100 text-zinc-800 px-3 py-1 rounded-full font-medium border border-zinc-200">Version 1.2.21.12.2026-beta</span>
+            <span className="bg-blue-50 text-blue-700 px-3 py-1 rounded-full font-medium border border-blue-200/60">versionCode 14</span>
+            <span className="text-zinc-500">Dec 21, 2026 &bull; Channel: Beta</span>
           </div>
 
           <section className="mb-10">
@@ -25,7 +25,32 @@ export default function ReleaseNotes() {
             
             <div className="space-y-8">
                 <div>
-                  <h3 className="text-lg font-semibold text-zinc-800 mb-3">🎨 UI Overhaul — Settings Screen</h3>
+                  <h3 className="text-lg font-semibold text-zinc-800 mb-3">🌌 JASICA Live Aurora Overlay</h3>
+                  <ul className="list-disc pl-5 space-y-2 text-zinc-600 leading-relaxed">
+                    <li>Added a full-screen <strong>&quot;Appear on top&quot; Aurora gradient overlay</strong> with feathered perimeter edge glow, drifting radial plumes, and animated silk horizon waves when tapping the mic from the Quick Access Widget.</li>
+                    <li>Integrated live on-overlay <code className="bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-800 text-xs">SpeechRecognizer</code> with real-time voice-reactive equalizer bars, streaming transcripts, instant device ON/OFF execution with haptic feedback, and seamless query handoff to <code className="bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-800 text-xs">MainActivity</code>.</li>
+                  </ul>
+                </div>
+
+                <div>
+                  <h3 className="text-lg font-semibold text-zinc-800 mb-3">🎛️ Quick Access Widget Redesign</h3>
+                  <ul className="list-disc pl-5 space-y-2 text-zinc-600 leading-relaxed">
+                    <li>Redesigned the floating overlay into a light/dark frosted-glass panel with a <strong>2-column tile grid</strong> for all 6 devices, live Bluetooth status dot, custom device name syncing, and screen-edge drag clamping.</li>
+                  </ul>
+                </div>
+
+                <div>
+                  <h3 className="text-lg font-semibold text-zinc-800 mb-3">🔧 Core Reliability Fixes</h3>
+                  <ul className="list-disc pl-5 space-y-2 text-zinc-600 leading-relaxed">
+                    <li>Fixed BLE characteristic writes on Android 12 and below, switched Bluetooth commands to an ordered FIFO single-thread executor, and added safe disconnect cleanup.</li>
+                    <li>Unified device pin mapping via <code className="bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-800 text-xs">DeviceConfig.kt</code> so Double-Tap, Shake, Tilt, Quick Access, and the broadcast receiver match the Arduino active-LOW sketch (<code className="bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-800 text-xs">a</code>–<code className="bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-800 text-xs">f</code> ON, <code className="bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-800 text-xs">A</code>–<code className="bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-800 text-xs">F</code> OFF).</li>
+                    <li>Updated <code className="bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-800 text-xs">FOREGROUND_SERVICE_TYPE_SPECIAL_USE</code> checks to API 34+, cached shake sensitivity in memory, and added Android 13+ notification permission guards.</li>
+                    <li>Synced in-app version strings to <code className="bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-800 text-xs">BuildConfig.VERSION_NAME</code>.</li>
+                  </ul>
+                </div>
+
+                <div>
+                  <h3 className="text-lg font-semibold text-zinc-800 mb-3">🎨 UI Overhaul — Settings Screen (v1.2.14)</h3>
                   <ul className="list-disc pl-5 space-y-2 text-zinc-600 leading-relaxed">
                     <li><strong>24dp radius</strong> applied to all settings cards for a consistent, modern squircle look.</li>
                     <li><strong>Settings header</strong> now uses a custom <code className="bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-800 text-xs">Settings.png</code> icon instead of the default system icon.</li>

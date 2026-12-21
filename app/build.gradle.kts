@@ -11,6 +11,11 @@ val localProps = Properties().apply {
     if (localFile.exists()) load(FileInputStream(localFile))
 }
 
+val keystoreProps = Properties().apply {
+    val keystoreFile = rootProject.file("keystore.properties")
+    if (keystoreFile.exists()) load(FileInputStream(keystoreFile))
+}
+
 android {
     namespace = "com.bristi.controller"
     compileSdk {
@@ -21,17 +26,32 @@ android {
         applicationId = "com.bristi.controller"
         minSdk = 23
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.2.14.09.2026-beta"
+        versionCode = 14
+        versionName = "1.2.21.12.2026-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GEMINI_API_KEY", "\"${localProps.getProperty("GEMINI_API_KEY", "")}\"")
         buildConfigField("String", "GEMINI_API_KEYS", "\"${localProps.getProperty("GEMINI_API_KEYS", "")}\"")
     }
 
+    signingConfigs {
+        create("release") {
+            val storeFilePath = keystoreProps.getProperty("storeFile")
+            if (!storeFilePath.isNullOrBlank()) {
+                storeFile = rootProject.file(storeFilePath)
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (!keystoreProps.getProperty("storeFile").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -53,6 +73,7 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 
     implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.fragment:fragment:1.8.1")
     implementation("com.airbnb.android:lottie-compose:6.4.0")
     implementation("io.coil-kt:coil-compose:2.6.0")
     // Coroutines for background Bluetooth threading

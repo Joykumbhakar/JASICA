@@ -32,3 +32,9 @@ android_app/.kotlin/
 android_app/build/
 android_app/app/build/
 local.properties
+
+# Release Signing Secrets
+*.jks
+*.keystore
+keystore.properties
+key.properties

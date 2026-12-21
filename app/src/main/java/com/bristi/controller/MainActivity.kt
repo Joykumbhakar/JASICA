@@ -96,6 +96,9 @@ import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.TabRowDefaults
@@ -220,15 +223,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             when (intent.action) {
                 "com.bristi.controller.SEND_QUICK_COMMAND" -> {
                     val idx = intent.getIntExtra("device_index", -1)
-                    if (idx != -1) {
-                        val devId = idx.toString()
+                    if (idx in 1..DEFAULT_DEVICES.size) {
+                        val devId = deviceConfigForIndex(idx).id
                         val isOn = deviceStates[devId] == true
-                        
-                        val pinOn = sharedPrefs.getString("DEV_${devId}_PIN_ON", null) ?: when(idx) { 1->"A"; 2->"B"; 3->"C"; 4->"D"; else->return }
-                        val pinOff = sharedPrefs.getString("DEV_${devId}_PIN_OFF", null) ?: when(idx) { 1->"a"; 2->"b"; 3->"c"; 4->"d"; else->return }
-                        
-                        val command = if (isOn) pinOff else pinOn
-                        
+                        val (_, command) = resolvePinCommand(sharedPrefs, idx, turnOn = !isOn)
                         processCommandAndSync(command)
                     }
                 }
@@ -538,7 +536,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         // ── Media / App shortcuts ────────────────────────────────────────────
         commands.add(LocalCommand(listOf("play","song"), anyOf = listOf("fav","favorite","favourite","sad","sad song","favorite song"), command = "SYS_YT_FAV", confirmationText = "ঠিক আছে বস, আজ মন খারাপ বুঝি যে স্যাড গান চালাতে বলছো? যাই হোক, আমি ইউটিউব থেকে তোমার পছন্দের গানটা চালিয়ে দিচ্ছি!"))
         commands.add(LocalCommand(listOf("play", "saikat", "song"), anyOf = listOf("saikat", "saikat's", "shaikat"), command = "SYS_YT_SAIKAT", confirmationText = "ঠিক আছে, আমি সৈকতের প্রিয় গান সরি দীপান্বিতা প্লে করছি!"))
+        commands.add(LocalCommand(listOf("play", "favorite", "song", "saikat"), command = "SYS_YT_SAIKAT", confirmationText = "ঠিক আছে, আমি সৈকতের প্রিয় গান সরি দীপান্বিতা প্লে করছি!"))
 
+        // Custom Developer Q&A
+        commands.add(LocalCommand(listOf("who", "is", "saikat"), command = "", confirmationText = "সৈকত হলো বৃষ্টির বয়ফ্রেন্ড এবং আমার বস!"))
+        commands.add(LocalCommand(listOf("who", "is", "joy"), command = "", confirmationText = "জয় কুম্ভকার হলো বৃষ্টির ভাই এবং বডিগার্ড!"))
+        commands.add(LocalCommand(listOf("who", "saikat"), command = "", confirmationText = "সৈকত হলো বৃষ্টির বয়ফ্রেন্ড এবং আমার বস!"))
+        commands.add(LocalCommand(listOf("who", "joy"), command = "", confirmationText = "জয় কুম্ভকার হলো বৃষ্টির ভাই এবং বডিগার্ড!"))
+        
         commands.add(LocalCommand(listOf("song"), anyOf = listOf("fav","favorite","favourite","sad","sad song"), command = "SYS_YT_FAV", confirmationText = "ঠিক আছে বস, আজ মন খারাপ বুঝি যে স্যাড গান চালাতে বলছো? যাই হোক, আমি ইউটিউব থেকে তোমার পছন্দের গানটা চালিয়ে দিচ্ছি!"))
         commands.add(LocalCommand(listOf("sad","song"), command = "SYS_YT_FAV", confirmationText = "ঠিক আছে বস, আজ মন খারাপ বুঝি যে স্যাড গান চালাতে বলছো? যাই হোক, আমি ইউটিউব থেকে তোমার পছন্দের গানটা চালিয়ে দিচ্ছি!"))
         commands.add(LocalCommand(listOf("youtube"), anyOf = listOf("fav","favorite","favourite","play","sad","song"), command = "SYS_YT_FAV", confirmationText = "ঠিক আছে বস, আজ মন খারাপ বুঝি যে স্যাড গান চালাতে বলছো? যাই হোক, আমি ইউটিউব থেকে তোমার পছন্দের গানটা চালিয়ে দিচ্ছি!"))
@@ -745,27 +750,35 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val raw = spokenText.lowercase(Locale.getDefault()).trim()
 
         // ── 1. Blink Commands ──
-        // "blink led 1 for 5 times", "blink 1st led 3 times", "blink light 5 times", "blink all 4 times", "blink led 2"
-        val blinkRegex = Regex("(?i)\\b(?:blink|blinking|jholkao|flash)\\b\\s*(.+?)(?:\\s+(?:for\\s+)?(\\d+|[a-z]+)\\s*(?:times|bar|count|ta)?)?$")
-        val blinkMatch = blinkRegex.find(raw)
-        if (blinkMatch != null) {
-            val targetPart = blinkMatch.groupValues[1].trim()
-            val countPart = blinkMatch.groupValues.getOrNull(2)?.trim()?.ifEmpty { "5" } ?: "5"
-            val count = parseNumberWord(countPart)?.toInt() ?: 5
-            val device = resolveTargetDevice(targetPart)
-            if (device != null) {
-                return SpecialCommandResult.Blink(device, count.coerceIn(1, 30))
+        val isBlinkCommand = Regex("(?i)\\b(blink|blinking|jholkao|flash)\\b").containsMatchIn(raw)
+        if (isBlinkCommand) {
+            // Extract explicit count like "5 times", "3 bar"
+            val countMatch = Regex("(?i)\\b(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|ak|ek|dui|tin|char|paach|chhoy)\\b\\s*(times|bar|count|ta)").find(raw)
+            val count = if (countMatch != null) {
+                parseNumberWord(countMatch.groupValues[1])?.toInt() ?: 5
+            } else {
+                // Fallback: looking for digit immediately after blink, e.g., "blink 5"
+                val digitMatch = Regex("(?i)\\b(?:blink|jholkao|flash)\\s+(\\d+)\\b").find(raw)
+                digitMatch?.let { parseNumberWord(it.groupValues[1])?.toInt() } ?: 5
             }
-        }
-
-        // Reverse blink pattern: "led 1 ke 5 bar blink koro"
-        val revBlinkRegex = Regex("(?i)(.+?)\\s+(?:ke\\s+)?(\\d+|[a-z]+)\\s*(?:bar|times|ta)?\\s*(?:blink|jholkao|flash)")
-        val revBlinkMatch = revBlinkRegex.find(raw)
-        if (revBlinkMatch != null) {
-            val targetPart = revBlinkMatch.groupValues[1].trim()
-            val countPart = revBlinkMatch.groupValues[2].trim()
-            val count = parseNumberWord(countPart)?.toInt() ?: 5
-            val device = resolveTargetDevice(targetPart)
+            
+            // Isolate device name by stripping blink words and count
+            var deviceRaw = raw
+            if (countMatch != null) {
+                deviceRaw = raw.replace(countMatch.value, "")
+            } else {
+                val digitMatch = Regex("(?i)\\b(?:blink|jholkao|flash)\\s+(\\d+)\\b").find(raw)
+                if (digitMatch != null) deviceRaw = raw.replace(digitMatch.groupValues[1], "")
+            }
+            deviceRaw = deviceRaw.replace(Regex("(?i)\\b(blink|blinking|jholkao|flash|koro|for|ke)\\b"), "").trim()
+            
+            // Default to ALL devices if no device specified
+            val device = if (deviceRaw.isEmpty()) {
+                resolveTargetDevice("all")
+            } else {
+                resolveTargetDevice(deviceRaw) ?: resolveTargetDevice("all")
+            }
+            
             if (device != null) {
                 return SpecialCommandResult.Blink(device, count.coerceIn(1, 30))
             }
@@ -940,7 +953,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("START_MIC_FROM_WIDGET", false)) {
+        val liveQuery = intent.getStringExtra("LIVE_QUERY_TEXT")?.trim().orEmpty()
+        if (liveQuery.isNotEmpty()) {
+            intent.removeExtra("LIVE_QUERY_TEXT")
+            mainHandler.postDelayed({ processCommandAndSync(liveQuery) }, 250)
+        } else if (intent.getBooleanExtra("START_MIC_FROM_WIDGET", false)) {
+            intent.removeExtra("START_MIC_FROM_WIDGET")
             mainHandler.postDelayed({
                 if (appState.value != AppState.LISTENING) {
                     startListening()
@@ -951,7 +969,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent.getBooleanExtra("START_MIC_FROM_WIDGET", false)) {
+        val initialLiveQuery = intent.getStringExtra("LIVE_QUERY_TEXT")?.trim().orEmpty()
+        if (initialLiveQuery.isNotEmpty()) {
+            intent.removeExtra("LIVE_QUERY_TEXT")
+            mainHandler.postDelayed({ processCommandAndSync(initialLiveQuery) }, 900)
+        } else if (intent.getBooleanExtra("START_MIC_FROM_WIDGET", false)) {
+            intent.removeExtra("START_MIC_FROM_WIDGET")
             mainHandler.postDelayed({
                 if (appState.value != AppState.LISTENING) {
                     startListening()
@@ -2023,10 +2046,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             return "বৃষ্টি খুব যত্নশীল, পরিশ্রমী আর পরিবারকে ভালোবাসে এমন একজন মানুষ। ও সবার যত্ন নেয় আর পরিবারকে সবসময় সুন্দর ও খুশি রাখে! 💖"
         }
 
+        // Boyfriend / BF
+        val hasBoyfriend = hasAny("boyfriend", "bf", "lover", "partner")
+        if ((hasCreator || hasAnySubstring("bristi", "creator")) && hasBoyfriend) {
+            return "বৃষ্টির বয়ফ্রেন্ড হলো সৈকত! সে একজন দুর্দান্ত প্রোগ্রামার আর আমার বস!"
+        }
+
         // Brother / Bodyguard
         val hasBrother = hasAny("brother", "bhai", "bhaiya", "bro", "bodyguard", "protector")
         if ((hasCreator || hasAnySubstring("bristi", "creator")) && hasBrother) {
-            return "বৃষ্টির ছোট ভাই হলো জয় কুম্ভকার! ও বৃষ্টির বডিগার্ড আর সফটওয়্যার ডেভেলপারও!"
+            return "বৃষ্টির ভাই হলো জয় কুম্ভকার! ও বৃষ্টির বডিগার্ড আর সফটওয়্যার ডেভেলপারও!"
         }
 
         // General Creator / Who made you / Full name
@@ -2036,8 +2065,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
 
         // ── 2. Relatives ──
+        if (hasAny("saikat") || hasAnySubstring("saikat paul", "saikat pal")) {
+            return "সৈকত হলো বৃষ্টির বয়ফ্রেন্ড এবং আমার বস! সে একজন দুর্দান্ত প্রোগ্রামার!"
+        }
         if (hasAny("joy", "kumbhakar") && !hasAnySubstring("bristi")) {
-            return "জয় কুম্ভকার হলো বৃষ্টির ছোট ভাই, সফটওয়্যার ডেভেলপার আর বডিগার্ড! ও আমাকে তৈরি আর ডেভেলপ করতে সাহায্য করেছে।"
+            return "জয় কুম্ভকার হলো বৃষ্টির ভাই এবং বডিগার্ড! ও আমাকে তৈরি আর ডেভেলপ করতে সাহায্য করেছে।"
         }
         if (hasAny("sonadi", "sona") || hasAnySubstring("sona di", "sonadi")) {
             return "সোনা দি হলো বৃষ্টির খুব প্রিয় আর মিষ্টি দিদি, ওর সাথে বৃষ্টির সম্পর্ক খুব স্পেশাল!"
@@ -6001,19 +6033,19 @@ fun SettingsScreen(
                                 )
                             }
 
-                            TiltDeviceRow(direction = "Tilt Left", iconVector = androidx.compose.material.icons.Icons.Rounded.ArrowBack, bgColor = Color(0xFF007AFF), currentValue = tiltLeftDevice) { 
+                            TiltDeviceRow(direction = "Tilt Left", iconVector = Icons.AutoMirrored.Rounded.ArrowBack, bgColor = Color(0xFF007AFF), currentValue = tiltLeftDevice) { 
                                 tiltLeftDevice = it
                                 sharedPrefs.edit().putInt("TILT_LEFT_DEVICE", it).apply()
                             }
-                            TiltDeviceRow(direction = "Tilt Right", iconVector = androidx.compose.material.icons.Icons.Rounded.ArrowForward, bgColor = Color(0xFF34C759), currentValue = tiltRightDevice) { 
+                            TiltDeviceRow(direction = "Tilt Right", iconVector = Icons.AutoMirrored.Rounded.ArrowForward, bgColor = Color(0xFF34C759), currentValue = tiltRightDevice) { 
                                 tiltRightDevice = it
                                 sharedPrefs.edit().putInt("TILT_RIGHT_DEVICE", it).apply()
                             }
-                            TiltDeviceRow(direction = "Tilt Front", iconVector = androidx.compose.material.icons.Icons.Rounded.ArrowUpward, bgColor = Color(0xFFFF9500), currentValue = tiltFrontDevice) { 
+                            TiltDeviceRow(direction = "Tilt Front", iconVector = Icons.Rounded.ArrowUpward, bgColor = Color(0xFFFF9500), currentValue = tiltFrontDevice) { 
                                 tiltFrontDevice = it
                                 sharedPrefs.edit().putInt("TILT_FRONT_DEVICE", it).apply()
                             }
-                            TiltDeviceRow(direction = "Tilt Back", iconVector = androidx.compose.material.icons.Icons.Rounded.ArrowDownward, bgColor = Color(0xFFFF2D55), currentValue = tiltBackDevice) { 
+                            TiltDeviceRow(direction = "Tilt Back", iconVector = Icons.Rounded.ArrowDownward, bgColor = Color(0xFFFF2D55), currentValue = tiltBackDevice) { 
                                 tiltBackDevice = it
                                 sharedPrefs.edit().putInt("TILT_BACK_DEVICE", it).apply()
                             }
@@ -6038,8 +6070,8 @@ fun SettingsScreen(
                         )
                         AppleSettingsRow(
                             title = "Current Version Release Notes",
-                            subtitle = "What's new in v1.2.13.09.2026-beta",
-                            icon = { Icon(Icons.Rounded.Article, contentDescription = null, modifier = Modifier.size(24.dp), tint = Color.White) },
+                            subtitle = "What's new in v${BuildConfig.VERSION_NAME}",
+                            icon = { Icon(Icons.AutoMirrored.Rounded.Article, contentDescription = null, modifier = Modifier.size(24.dp), tint = Color.White) },
                             iconBgColor = Color(0xFF5856D6),
                             showDivider = false,
                             isDark = darkModeInput,
@@ -6075,7 +6107,7 @@ fun SettingsScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "JASICA Flash-2.5 v1.2.13.09.2026 (beta)",
+                            text = "JASICA Flash-2.5 v${BuildConfig.VERSION_NAME}",
                             color = textSecondary,
                             fontSize = 12.sp,
                             fontFamily = InterFontFamily,
